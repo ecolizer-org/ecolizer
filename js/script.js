@@ -164,8 +164,90 @@
             applyFilters();
         }
 
-        /* ---------- Forms: lightweight submit feedback ---------- */
-        Array.prototype.slice.call(doc.querySelectorAll('form[data-submit-form]')).forEach(function (form) {
+        /* ---------- Forms ---------- */
+        function setFormStatus(el, message, isError) {
+            if (!el) return;
+            el.textContent = message || '';
+            el.classList.toggle('is-error', Boolean(isError));
+            el.classList.toggle('is-visible', Boolean(message));
+        }
+
+        /* Contact form: deliver enquiries to the Ecolizer Google Form via a hidden iframe */
+        Array.prototype.slice.call(doc.querySelectorAll('form[data-google-form]')).forEach(function (form) {
+            var endpoint = form.getAttribute('data-google-form');
+            var status = form.querySelector('.form-status');
+            var submitBtn = form.querySelector('button[type="submit"]');
+            var originalBtn = submitBtn ? submitBtn.innerHTML : '';
+
+            form.addEventListener('submit', function (e) {
+                if (!form.checkValidity()) {
+                    e.preventDefault();
+                    if (form.reportValidity) form.reportValidity();
+                    return;
+                }
+                if (!endpoint) return;
+                e.preventDefault();
+
+                var frameName = 'google-form-frame';
+                var iframe = doc.getElementById(frameName);
+                if (!iframe) {
+                    iframe = doc.createElement('iframe');
+                    iframe.id = frameName;
+                    iframe.name = frameName;
+                    iframe.title = 'Form submission';
+                    iframe.style.display = 'none';
+                    doc.body.appendChild(iframe);
+                }
+
+                function fieldValue(name) {
+                    var el = form.elements[name];
+                    return el && typeof el.value === 'string' ? el.value.trim() : '';
+                }
+
+                var details = [];
+                if (fieldValue('service')) details.push('Service: ' + fieldValue('service'));
+                if (fieldValue('organisation')) details.push('Organisation: ' + fieldValue('organisation'));
+                var message = details.length ? details.join('\n') + '\n\n' + fieldValue('message') : fieldValue('message');
+
+                var tempForm = doc.createElement('form');
+                tempForm.method = 'POST';
+                tempForm.action = endpoint;
+                tempForm.target = frameName;
+                tempForm.style.display = 'none';
+                [
+                    ['entry.103872005', fieldValue('name')],
+                    ['entry.1766871485', fieldValue('email')],
+                    ['entry.1103735479', fieldValue('phone')],
+                    ['entry.92576227', message]
+                ].forEach(function (pair) {
+                    var input = doc.createElement('input');
+                    input.type = 'hidden';
+                    input.name = pair[0];
+                    input.value = pair[1];
+                    tempForm.appendChild(input);
+                });
+                doc.body.appendChild(tempForm);
+                tempForm.submit();
+                tempForm.remove();
+
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.innerHTML = 'Sending…';
+                }
+                setFormStatus(status, 'Sending your message…', false);
+                window.setTimeout(function () {
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = originalBtn;
+                    }
+                    setFormStatus(status, 'Thank you for your message! We’ll get back to you soon.', false);
+                    form.reset();
+                }, 800);
+            });
+        });
+
+        /* Other forms (newsletter): lightweight submit feedback */
+        Array.prototype.slice.call(doc.querySelectorAll('form[data-submit-form]:not([data-google-form])')).forEach(function (form) {
             form.addEventListener('submit', function (e) {
                 if (!form.checkValidity()) {
                     e.preventDefault();
